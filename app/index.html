@@ -244,8 +244,10 @@
     letter-spacing: 0.5px;
   }
   .instructions .hint .icon {
-    font-size: 20px;
-    margin-bottom: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: #6366f1;
   }
   .cooldown-overlay {
     position: fixed;
@@ -360,9 +362,9 @@
 </div>
 
 <div class="instructions">
-  <div class="hint"><span class="icon">/</span> Reject</div>
-  <div class="hint"><span class="icon">^</span> Escalate</div>
-  <div class="hint"><span class="icon">\</span> Approve</div>
+  <div class="hint"><span class="icon">SWIPE LEFT</span> Reject</div>
+  <div class="hint"><span class="icon">SWIPE UP</span> Escalate</div>
+  <div class="hint"><span class="icon">SWIPE RIGHT</span> Approve</div>
 </div>
 
 <div class="cooldown-overlay" id="cooldownOverlay">
@@ -512,6 +514,27 @@ document.addEventListener('touchmove', moveDrag, { passive: false });
 document.addEventListener('mouseup', endDrag);
 document.addEventListener('touchend', endDrag);
 
+document.addEventListener('keydown', function(e) {
+  if (isCooldown || isDragging) return;
+  const card = getActiveCard();
+  if (!card) return;
+  const ticket = tickets[parseInt(card.dataset.index)];
+  if (!ticket) return;
+  if (e.key === 'ArrowLeft') {
+    leftCount++;
+    safeExecuteTool(ticket, 'left');
+    animateAndAdvance(card, -600, 0);
+  } else if (e.key === 'ArrowRight') {
+    rightCount++;
+    safeExecuteTool(ticket, 'right');
+    animateAndAdvance(card, 600, 0);
+  } else if (e.key === 'ArrowUp') {
+    upCount++;
+    safeExecuteTool(ticket, 'up');
+    animateAndAdvance(card, 0, -600);
+  }
+});
+
 function updateCardVisuals(card, dx, dy) {
   const rotation = dx * ROTATION_FACTOR;
   card.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${rotation}deg)`;
@@ -558,11 +581,15 @@ function swipeCard(card, direction) {
   else if (direction === 'left') { targetX = -600; leftCount++; }
   else if (direction === 'up') { targetY = -600; upCount++; }
 
-  card.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease';
-  card.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) rotate(${direction === 'right' ? 15 : direction === 'left' ? -15 : 0}deg)`;
-  card.style.opacity = '0';
-
   safeExecuteTool(ticket, direction);
+  animateAndAdvance(card, targetX, targetY, direction);
+}
+
+function animateAndAdvance(card, targetX, targetY, direction) {
+  const rotation = direction === 'right' ? 15 : direction === 'left' ? -15 : 0;
+  card.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease';
+  card.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) rotate(${rotation}deg)`;
+  card.style.opacity = '0';
 
   setTimeout(() => {
     currentIndex++;
