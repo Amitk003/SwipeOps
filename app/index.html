@@ -37,6 +37,11 @@
     letter-spacing: -0.5px;
   }
   .header h1 span { color: #6366f1; }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
   .score {
     background: rgba(99, 102, 241, 0.15);
     border: 1px solid rgba(99, 102, 241, 0.3);
@@ -45,6 +50,19 @@
     color: #a5b4fc;
     font-size: 13px;
     font-weight: 600;
+  }
+  .progress-bar {
+    width: 60px;
+    height: 4px;
+    background: #1e293b;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: #6366f1;
+    border-radius: 4px;
+    transition: width 0.3s ease;
   }
   .card-container {
     position: relative;
@@ -335,7 +353,10 @@
 
 <div class="header">
   <h1>swipe<span>ops</span></h1>
-  <div class="score" id="scoreDisplay">0 remaining</div>
+  <div class="header-right">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width: 100%"></div></div>
+    <div class="score" id="scoreDisplay">0 remaining</div>
+  </div>
 </div>
 
 <div class="card-container" id="cardContainer">
@@ -658,7 +679,9 @@ function showEmptyState() {
 
 function updateScore() {
   const remaining = Math.max(0, tickets.length - currentIndex);
+  const progress = tickets.length > 0 ? ((currentIndex / tickets.length) * 100) : 0;
   scoreDisplay.textContent = `${remaining} remaining`;
+  document.getElementById('progressFill').style.width = `${progress}%`;
 }
 
 async function endSession() {
