@@ -578,22 +578,57 @@ const GESTURE_ROUTES = {
   }
 };
 
+const RETRY_BASE_DELAY = 1000;
+const RETRY_MAX_DELAY = 8000;
+const MAX_RETRIES = 3;
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function backoff(attempt) {
+  const ms = Math.min(RETRY_BASE_DELAY * Math.pow(2, attempt), RETRY_MAX_DELAY);
+  return ms + Math.random() * 500;
+}
+
+function isRetryable(error) {
+  if (!error) return false;
+  const msg = (error.message || '').toLowerCase();
+  return (
+    msg.includes('timeout') ||
+    msg.includes('network') ||
+    msg.includes('econnrefused') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('5')
+  );
+}
+
 async function safeExecuteTool(ticket, direction) {
   const route = GESTURE_ROUTES[direction];
   if (!route) return;
 
   if (!appInstance || typeof appInstance.callServerTool !== 'function') {
-    console.log(`[MOCK MCP CALL] ${direction.toUpperCase()} (${route.server}/${route.tool}) -> ${ticket.id}`);
+    console.log('[MOCK] ' + direction.toUpperCase() + ' ' + route.server + '/' + route.tool + ' -> ' + ticket.id);
     return;
   }
 
-  try {
-    await appInstance.callServerTool(route.server, route.tool, route.getArgs(ticket));
-  } catch (error) {
-    if (error.code === 429 || (error.message && error.message.includes('Rate Limit'))) {
-      showCooldown();
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      await appInstance.callServerTool(route.server, route.tool, route.getArgs(ticket));
+      return;
+    } catch (error) {
+      if (error.code === 429 || (error.message && error.message.includes('Rate Limit'))) {
+        showCooldown();
+        return;
+      }
+      if (isRetryable(error) && attempt < MAX_RETRIES) {
+        await delay(backoff(attempt));
+        continue;
+      }
+      console.error('Tool failed (' + route.server + '/' + route.tool + '):', error.message || error);
+      return;
     }
-    console.error(`Tool Execution Failed (${route.server}/${route.tool}):`, error.message || error);
   }
 }
 
@@ -634,19 +669,29 @@ async function endSession() {
 }
 
 async function initMCP() {
-  try {
-    const { App } = await import('@modelcontextprotocol/ext-apps');
-    appInstance = new App();
-    await appInstance.connect();
-    console.log('SwipeOps MCP Handshake Complete');
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const { App } = await import('@modelcontextprotocol/ext-apps');
+      appInstance = new App();
+      await appInstance.connect();
+      console.log('SwipeOps MCP Handshake Complete');
 
-    const result = await appInstance.callServerTool('atlassian_rovo_mcp', 'get_prioritized_tickets', {});
-    if (result && result.tickets && result.tickets.length > 0) {
-      tickets = result.tickets;
+      const result = await appInstance.callServerTool('atlassian_rovo_mcp', 'get_prioritized_tickets', {});
+      if (result && result.tickets && result.tickets.length > 0) {
+        tickets = result.tickets;
+      }
+      renderCards();
+      return;
+    } catch (e) {
+      const isLast = attempt === MAX_RETRIES;
+      console.warn('MCP init attempt ' + (attempt + 1) + '/' + (MAX_RETRIES + 1) + ' failed:', e.message);
+      if (isLast) {
+        console.log('MCP init failed after retries, using mock data');
+        tickets = [...MOCK_TICKETS];
+      } else {
+        await delay(backoff(attempt));
+      }
     }
-  } catch (e) {
-    console.log('MCP init failed, using mock data:', e.message);
-    tickets = [...MOCK_TICKETS];
   }
   renderCards();
 }
