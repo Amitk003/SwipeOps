@@ -42,6 +42,28 @@
     align-items: center;
     gap: 10px;
   }
+  .header-stats {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .stat-badge {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    pointer-events: none;
+  }
+  .stat-badge.visible { opacity: 1; }
+  .stat-badge.approve { background: rgba(34, 197, 94, 0.12); color: #4ade80; }
+  .stat-badge.reject { background: rgba(239, 68, 68, 0.12); color: #f87171; }
+  .stat-badge.escalate { background: rgba(59, 130, 246, 0.12); color: #60a5fa; }
+  .stat-badge .num { min-width: 14px; text-align: center; }
   .score {
     background: rgba(99, 102, 241, 0.15);
     border: 1px solid rgba(99, 102, 241, 0.3);
@@ -354,6 +376,11 @@
 <div class="header">
   <h1>swipe<span>ops</span></h1>
   <div class="header-right">
+    <div class="header-stats" id="headerStats">
+      <div class="stat-badge approve" id="statBadgeApprove"><span class="num" id="liveApproved">0</span>ok</div>
+      <div class="stat-badge reject" id="statBadgeReject"><span class="num" id="liveRejected">0</span>no</div>
+      <div class="stat-badge escalate" id="statBadgeEscalate"><span class="num" id="liveEscalated">0</span>up</div>
+    </div>
     <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width: 100%"></div></div>
     <div class="score" id="scoreDisplay">0 remaining</div>
   </div>
@@ -602,6 +629,105 @@ function isRetryable(error) {
     msg.includes('etimedout') ||
     msg.includes('5')
   );
+}
+
+function updateCardVisuals(card, dx, dy) {
+  const rotation = dx * ROTATION_FACTOR;
+  card.style.transform = 'translate3d(' + dx + 'px, ' + dy + 'px, 0) rotate(' + rotation + 'deg)';
+
+  const overlayApprove = card.querySelector('.card-overlay.approve');
+  const overlayReject = card.querySelector('.card-overlay.reject');
+  const overlayEscalate = card.querySelector('.card-overlay.escalate');
+  const badgeApprove = card.querySelector('.card-badge.approve');
+  const badgeReject = card.querySelector('.card-badge.reject');
+  const badgeEscalate = card.querySelector('.card-badge.escalate');
+
+  const progressX = Math.min(Math.abs(dx) / SWIPE_THRESHOLD_X, 1);
+  const progressY = Math.min(Math.abs(dy) / SWIPE_THRESHOLD_Y_UP, 1);
+
+  if (dy < -Math.abs(dx) && dy < -SWIPE_THRESHOLD_Y_UP * 0.3) {
+    overlayEscalate.style.opacity = progressY;
+    badgeEscalate.style.opacity = progressY;
+    overlayApprove.style.opacity = '0';
+    overlayReject.style.opacity = '0';
+    badgeApprove.style.opacity = '0';
+    badgeReject.style.opacity = '0';
+  } else if (dx > 0) {
+    overlayApprove.style.opacity = progressX;
+    badgeApprove.style.opacity = progressX;
+    overlayReject.style.opacity = '0';
+    overlayEscalate.style.opacity = '0';
+    badgeReject.style.opacity = '0';
+    badgeEscalate.style.opacity = '0';
+  } else if (dx < 0) {
+    overlayReject.style.opacity = progressX;
+    badgeReject.style.opacity = progressX;
+    overlayApprove.style.opacity = '0';
+    overlayEscalate.style.opacity = '0';
+    badgeApprove.style.opacity = '0';
+    badgeEscalate.style.opacity = '0';
+  }
+}
+
+function swipeCard(card, direction) {
+  if (direction === 'right') rightCount++;
+  else if (direction === 'left') leftCount++;
+  else if (direction === 'up') upCount++;
+
+  const ticket = tickets[parseInt(card.dataset.index)];
+  safeExecuteTool(ticket, direction);
+  animateAndAdvance(card, direction);
+  updateLiveStats();
+}
+
+function animateAndAdvance(card, direction) {
+  const targetX = direction === 'right' ? 600 : direction === 'left' ? -600 : 0;
+  const targetY = direction === 'up' ? -600 : 0;
+  const rotation = direction === 'right' ? 15 : direction === 'left' ? -15 : 0;
+
+  card.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease';
+  card.style.transform = 'translate3d(' + targetX + 'px, ' + targetY + 'px, 0) rotate(' + rotation + 'deg)';
+  card.style.opacity = '0';
+
+  setTimeout(function() {
+    currentIndex++;
+    if (currentIndex >= tickets.length) {
+      showEmptyState();
+      endSession();
+    } else {
+      renderCards();
+    }
+  }, 350);
+}
+
+function resetCardPosition(card) {
+  card.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1)';
+  card.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+  let overlays = card.querySelectorAll('.card-overlay');
+  for (let oi = 0; oi < overlays.length; oi++) overlays[oi].style.opacity = '0';
+  let badges = card.querySelectorAll('.card-badge');
+  for (let bi = 0; bi < badges.length; bi++) badges[bi].style.opacity = '0';
+}
+
+function updateLiveStats() {
+  let total = rightCount + leftCount + upCount;
+  if (total === 0) return;
+
+  let approveEl = document.getElementById('liveApproved');
+  let rejectEl = document.getElementById('liveRejected');
+  let escalateEl = document.getElementById('liveEscalated');
+
+  if (approveEl) approveEl.textContent = rightCount;
+  if (rejectEl) rejectEl.textContent = leftCount;
+  if (escalateEl) escalateEl.textContent = upCount;
+
+  let badgeApprove = document.getElementById('statBadgeApprove');
+  let badgeReject = document.getElementById('statBadgeReject');
+  let badgeEscalate = document.getElementById('statBadgeEscalate');
+
+  if (rightCount > 0 && badgeApprove) badgeApprove.classList.add('visible');
+  if (leftCount > 0 && badgeReject) badgeReject.classList.add('visible');
+  if (upCount > 0 && badgeEscalate) badgeEscalate.classList.add('visible');
 }
 
 async function safeExecuteTool(ticket, direction) {
