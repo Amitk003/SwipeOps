@@ -1,0 +1,10 @@
+# agent memory file (tracks commands and decisions for the coding agent)
+main.log
+
+# roadmaps and strategy docs (local reference only)
+SwipeOps_Execution_Roadmap.md
+Archestra Hackathon Project Strategy.md
+
+# OS files
+.DS_Store
+Thumbs.db
