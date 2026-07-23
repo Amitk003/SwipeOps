@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SwipeOps</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    padding: 16px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 100;
+  }
+  .header h1 {
+    color: #e2e8f0;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+  }
+  .header h1 span { color: #6366f1; }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .score {
+    background: rgba(99, 102, 241, 0.15);
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    border-radius: 20px;
+    padding: 6px 14px;
+    color: #a5b4fc;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .progress-bar {
+    width: 60px;
+    height: 4px;
+    background: #1e293b;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: #6366f1;
+    border-radius: 4px;
+    transition: width 0.3s ease;
+  }
+  .card-container {
+    position: relative;
+    width: 340px;
+    height: 480px;
+    margin-top: -20px;
+  }
+  .card-stack {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+  .card {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 20px;
+    box-shadow: 0 15px 35px -10px rgba(0,0,0,0.5);
+    padding: 28px 24px;
+    display: flex;
+    flex-direction: column;
+    will-change: transform;
+    transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.15s ease;
+    cursor: grab;
+    touch-action: none;
+    overflow: hidden;
+  }
+  .card:active { cursor: grabbing; }
+  .card-overlay {
+    position: absolute;
+    inset: 0;
+    border-radius: 20px;
+    opacity: 0;
+    transition: opacity 0.1s ease;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .card-overlay.approve { background: rgba(34, 197, 94, 0.15); }
+  .card-overlay.reject { background: rgba(239, 68, 68, 0.15); }
+  .card-overlay.escalate { background: rgba(59, 130, 246, 0.15); }
+  .card-badge {
+    position: absolute;
+    top: 24px;
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .card-badge.approve {
+    left: 24px;
+    color: #22c55e;
+    border: 3px solid #22c55e;
+    background: rgba(34, 197, 94, 0.1);
+    transform: rotate(-8deg);
+  }
+  .card-badge.reject {
+    right: 24px;
+    color: #ef4444;
+    border: 3px solid #ef4444;
+    background: rgba(239, 68, 68, 0.1);
+    transform: rotate(8deg);
+  }
+  .card-badge.escalate {
+    left: 50%;
+    transform: translateX(-50%);
+    color: #3b82f6;
+    border: 3px solid #3b82f6;
+    background: rgba(59, 130, 246, 0.1);
+  }
+  .card-type {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(99, 102, 241, 0.12);
+    color: #818cf8;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 6px;
+    margin-bottom: 12px;
+    width: fit-content;
+  }
+  .card-type svg { width: 14px; height: 14px; }
+  .card-title {
+    color: #f1f5f9;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.35;
+    margin-bottom: 6px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .card-id {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 500;
+    margin-bottom: 14px;
+  }
+  .card-summary {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card-summary .point {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    color: #94a3b8;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .card-summary .point::before {
+    content: '';
+    min-width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-top: 6px;
+    background: #475569;
+  }
+  .card-summary .point:nth-child(1)::before { background: #6366f1; }
+  .card-summary .point:nth-child(2)::before { background: #f59e0b; }
+  .card-summary .point:nth-child(3)::before { background: #22c55e; }
+  .card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 14px;
+    border-top: 1px solid #1e293b;
+    margin-top: auto;
+  }
+  .card-priority {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+  }
+  .card-priority .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .card-priority .dot.high { background: #ef4444; }
+  .card-priority .dot.medium { background: #f59e0b; }
+  .card-priority .dot.low { background: #22c55e; }
+  .card-assignee {
+    color: #64748b;
+    font-size: 12px;
+  }
+  .card:nth-child(2) {
+    transform: translateY(8px) scale(0.97);
+    filter: brightness(0.8);
+    z-index: 1;
+    pointer-events: none;
+  }
+  .card:nth-child(3) {
+    transform: translateY(16px) scale(0.94);
+    filter: brightness(0.6);
+    z-index: 0;
+    pointer-events: none;
+  }
+  .card:first-child {
+    z-index: 10;
+    pointer-events: auto;
+  }
+  .instructions {
+    position: fixed;
+    bottom: 40px;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    gap: 32px;
+    z-index: 100;
+  }
+  .instructions .hint {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .instructions .hint .icon {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: #6366f1;
+  }
+  .cooldown-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.7);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 200;
+    gap: 16px;
+  }
+  .cooldown-overlay.visible { display: flex; }
+  .cooldown-spinner {
+    width: 48px;
+    height: 48px;
+    border: 4px solid #1e293b;
+    border-top-color: #6366f1;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .cooldown-overlay p {
+    color: #94a3b8;
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .empty-state {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 340px;
+    height: 480px;
+    gap: 16px;
+    text-align: center;
+  }
+  .empty-state.visible { display: flex; }
+  .empty-state .icon { font-size: 48px; }
+  .empty-state h2 {
+    color: #e2e8f0;
+    font-size: 22px;
+    font-weight: 700;
+  }
+  .empty-state p {
+    color: #64748b;
+    font-size: 14px;
+    line-height: 1.6;
+    max-width: 260px;
+  }
+  .empty-state .summary-stats {
+    display: flex;
+    gap: 24px;
+    margin-top: 8px;
+  }
+  .empty-state .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .empty-state .stat .num {
+    font-size: 28px;
+    font-weight: 800;
+  }
+  .empty-state .stat .num.green { color: #22c55e; }
+  .empty-state .stat .num.red { color: #ef4444; }
+  .empty-state .stat .num.blue { color: #3b82f6; }
+  .empty-state .stat .label {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  @media (max-width: 400px) {
+    .card-container { width: 300px; height: 440px; }
+    .card { padding: 22px 18px; }
+    .card-title { font-size: 16px; }
+    .empty-state { width: 300px; height: 440px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>swipe<span>ops</span></h1>
+  <div class="header-right">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width: 100%"></div></div>
+    <div class="score" id="scoreDisplay">0 remaining</div>
+  </div>
+</div>
+
+<div class="card-container" id="cardContainer">
+  <div class="card-stack" id="cardStack"></div>
+  <div class="empty-state" id="emptyState">
+    <div class="icon">OK</div>
+    <h2>Backlog Clear!</h2>
+    <p>Session summary has been sent back to the conversation.</p>
+    <div class="summary-stats">
+      <div class="stat">
+        <span class="num green" id="statApproved">0</span>
+        <span class="label">Approved</span>
+      </div>
+      <div class="stat">
+        <span class="num red" id="statRejected">0</span>
+        <span class="label">Closed</span>
+      </div>
+      <div class="stat">
+        <span class="num blue" id="statEscalated">0</span>
+        <span class="label">Escalated</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="instructions">
+  <div class="hint"><span class="icon">SWIPE LEFT</span> Reject</div>
+  <div class="hint"><span class="icon">SWIPE UP</span> Escalate</div>
+  <div class="hint"><span class="icon">SWIPE RIGHT</span> Approve</div>
+</div>
+
+<div class="cooldown-overlay" id="cooldownOverlay">
+  <div class="cooldown-spinner"></div>
+  <p>Rate limit hit - cooling down...</p>
+</div>
+
+<script type="module">
+const SWIPE_THRESHOLD_X = 120;
+const SWIPE_THRESHOLD_Y_UP = 150;
+const ROTATION_FACTOR = 0.05;
+const COOLDOWN_MS = 5000;
+
+const MOCK_TICKETS = [
+  { id: 'JIRA-4217', type: 'jira', title: 'User authentication fails with OAuth token refresh for expired sessions', priority_score: 0.89, priority_label: 'high', assignee: 'unassigned', summary: ['OAuth refresh token flow broken for sessions exceeding 24h expiry window', 'Users locked out after 24h with no automatic re-authentication path', 'Implement silent token refresh with retry logic and proper error surface'], url: 'https://jira.example.com/browse/JIRA-4217' },
+  { id: 'JIRA-4183', type: 'jira', title: 'API rate limiter not respecting x-ratelimit-reset header from upstream payment gateway', priority_score: 0.82, priority_label: 'high', assignee: 'alice@co', summary: ['Payment gateway 429 responses not parsed for reset timestamp causing premature retries', 'Failed payments spike 340% leading to degraded checkout completion rates', 'Add RFC 7231 compliant rate limit header parsing with exponential backoff'], url: 'https://jira.example.com/browse/JIRA-4183' },
+  { id: 'GH-1123', type: 'github', title: 'Refactor notification service to use message queue abstraction', priority_score: 0.74, priority_label: 'medium', assignee: 'bob', summary: ['Current notification service directly couples email/SMS/push providers to business logic', 'Adding new notification channels requires changes across 6 services', 'Introduce message queue interface with pluggable transport adapters'], url: 'https://github.com/org/repo/pull/1123' },
+  { id: 'JIRA-4156', type: 'jira', title: 'Dashboard load times exceed 8s for orgs with >10k records due to unoptimized aggregation pipeline', priority_score: 0.71, priority_label: 'medium', assignee: 'carol@co', summary: ['MongoDB aggregation pipeline missing index hints on date-range filtered queries', 'Page is non-interactive for 8+ seconds on enterprise tenants with large datasets', 'Add compound indexes and implement cursor-based pagination for aggregation'], url: 'https://jira.example.com/browse/JIRA-4156' },
+  { id: 'GH-1118', type: 'github', title: 'Add end-to-end encryption for real-time collaboration websocket payloads', priority_score: 0.68, priority_label: 'medium', assignee: 'dave', summary: ['WebSocket frames currently transmitted as plaintext through the event gateway', 'Compliance audit flagged missing encryption-at-transit for collaborative editing', 'Implement MLS (Messaging Layer Security) protocol for group E2EE'], url: 'https://github.com/org/repo/pull/1118' },
+  { id: 'JIRA-4122', type: 'jira', title: 'Stale: Container image build pipeline failing on arm64 architecture nodes', priority_score: 0.65, priority_label: 'medium', assignee: 'unassigned', summary: ['CI build agents migrated to arm64 but Dockerfile uses x86-specific base images', 'All ARM builds failing silently since migration 47 days ago', 'Update build matrix to use multi-arch base images and qemu emulation fallback'], url: 'https://jira.example.com/browse/JIRA-4122' },
+  { id: 'GH-1105', type: 'github', title: 'Deprecate v1 REST API endpoints and migrate internal consumers to v2', priority_score: 0.59, priority_label: 'medium', assignee: 'eve', summary: ['V1 endpoints have been soft-deprecated for 18 months with 12 remaining internal consumers', 'V2 offers 60% lower latency and proper pagination but migration is stalled', 'Create migration adapter layer to redirect v1 traffic with deprecation headers'], url: 'https://github.com/org/repo/pull/1105' },
+  { id: 'JIRA-4089', type: 'jira', title: 'Low: Password policy enforcement missing special character validation on reset flow', priority_score: 0.42, priority_label: 'low', assignee: 'frank@co', summary: ['Password reset form bypasses special character requirements enforced on registration', 'Users can set weak passwords through the reset path', 'Align reset validation regex with registration policy requirements'], url: 'https://jira.example.com/browse/JIRA-4089' },
+  { id: 'JIRA-4063', type: 'jira', title: 'Stale: Email template localization fallback chain broken for zh-CN locale', priority_score: 0.38, priority_label: 'low', assignee: 'unassigned', summary: ['zh-CN locale missing from i18n translation bundle causing fallback to empty strings', 'Chinese users receive blank transactional emails since locale config was added', 'Add zh-CN translation bundle and fix fallback chain to use en-US as default'], url: 'https://jira.example.com/browse/JIRA-4063' },
+  { id: 'GH-1089', type: 'github', title: 'Update development environment setup documentation for macOS Sequoia compatibility', priority_score: 0.31, priority_label: 'low', assignee: 'grace', summary: ['Setup scripts reference deprecated Homebrew paths and outdated Python version pins', 'New developers spend an average of 3h configuring local environment', 'Refresh docs with current toolchain versions and add asdf version manager support'], url: 'https://github.com/org/repo/pull/1089' },
+];
+
+let tickets = [];
+let currentIndex = 0;
+let leftCount = 0;
+let rightCount = 0;
+let upCount = 0;
+let isDragging = false;
+let isCooldown = false;
+let startX = 0, startY = 0;
+let currentX = 0, currentY = 0;
+let appInstance = null;
+let cardStackEl = document.getElementById('cardStack');
+let emptyStateEl = document.getElementById('emptyState');
+let scoreDisplay = document.getElementById('scoreDisplay');
+let cooldownOverlay = document.getElementById('cooldownOverlay');
+
+function getPriorityColor(score) {
+  if (score >= 0.7) return 'high';
+  if (score >= 0.5) return 'medium';
+  return 'low';
+}
+
+function renderCards() {
+  cardStackEl.innerHTML = '';
+  const visibleTickets = tickets.slice(currentIndex, currentIndex + 3);
+  visibleTickets.forEach((ticket, i) => {
+    const card = document.createElement('div');
+    card.className = 'card' + (i === 0 ? ' active' : '');
+    card.dataset.index = currentIndex + i;
+    card.innerHTML = createCardHTML(ticket);
+    cardStackEl.appendChild(card);
+  });
+  attachDragHandlers();
+  updateScore();
+}
+
+function createCardHTML(ticket) {
+  const typeIcon = ticket.type === 'jira'
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>';
+
+  return `
+    <div class="card-overlay approve"></div>
+    <div class="card-overlay reject"></div>
+    <div class="card-overlay escalate"></div>
+    <div class="card-badge approve">APPROVE</div>
+    <div class="card-badge reject">REJECT</div>
+    <div class="card-badge escalate">ESCALATE</div>
+    <div class="card-type">${typeIcon} ${ticket.type === 'jira' ? 'Jira' : 'GitHub'}</div>
+    <div class="card-title">${ticket.title}</div>
+    <div class="card-id">${ticket.id} &middot; ${ticket.assignee}</div>
+    <div class="card-summary">
+      ${ticket.summary.map(s => `<div class="point">${s}</div>`).join('')}
+    </div>
+    <div class="card-footer">
+      <div class="card-priority">
+        <span class="dot ${getPriorityColor(ticket.priority_score)}"></span>
+        ${(ticket.priority_score * 100).toFixed(0)}% priority
+      </div>
+      <div class="card-assignee">${ticket.assignee}</div>
+    </div>
+  `;
+}
+
+let activeCard = null;
+
+function getActiveCard() {
+  return cardStackEl.querySelector('.card.active');
+}
+
+function startDrag(e) {
+  if (isCooldown) return;
+  activeCard = getActiveCard();
+  if (!activeCard) return;
+  const point = e.touches ? e.touches[0] : e;
+  isDragging = true;
+  startX = point.clientX;
+  startY = point.clientY;
+  currentX = 0;
+  currentY = 0;
+  activeCard.style.transition = 'none';
+  activeCard.style.cursor = 'grabbing';
+}
+
+function moveDrag(e) {
+  if (!isDragging || !activeCard) return;
+  e.preventDefault();
+  const point = e.touches ? e.touches[0] : e;
+  currentX = point.clientX - startX;
+  currentY = point.clientY - startY;
+  updateCardVisuals(activeCard, currentX, currentY);
+}
+
+function endDrag(e) {
+  if (!isDragging || !activeCard) return;
+  isDragging = false;
+  const card = activeCard;
+  activeCard.style.cursor = 'grab';
+
+  if (currentY < -SWIPE_THRESHOLD_Y_UP) {
+    swipeCard(card, 'up');
+  } else if (currentX > SWIPE_THRESHOLD_X) {
+    swipeCard(card, 'right');
+  } else if (currentX < -SWIPE_THRESHOLD_X) {
+    swipeCard(card, 'left');
+  } else {
+    resetCardPosition(card);
+  }
+  activeCard = null;
+}
+
+function attachDragHandlers() {
+  const card = getActiveCard();
+  if (!card) return;
+
+  card.addEventListener('mousedown', startDrag);
+  card.addEventListener('touchstart', startDrag, { passive: true });
+}
+
+document.addEventListener('mousemove', moveDrag);
+document.addEventListener('touchmove', moveDrag, { passive: false });
+document.addEventListener('mouseup', endDrag);
+document.addEventListener('touchend', endDrag);
+
+document.addEventListener('keydown', function(e) {
+  if (isCooldown || isDragging) return;
+  const card = getActiveCard();
+  if (!card) return;
+  const ticket = tickets[parseInt(card.dataset.index)];
+  if (!ticket) return;
+  if (e.key === 'ArrowLeft') {
+    leftCount++;
+    safeExecuteTool(ticket, 'left');
+    animateAndAdvance(card, -600, 0);
+  } else if (e.key === 'ArrowRight') {
+    rightCount++;
+    safeExecuteTool(ticket, 'right');
+    animateAndAdvance(card, 600, 0);
+  } else if (e.key === 'ArrowUp') {
+    upCount++;
+    safeExecuteTool(ticket, 'up');
+    animateAndAdvance(card, 0, -600);
+  }
+});
+
+function updateCardVisuals(card, dx, dy) {
+  const rotation = dx * ROTATION_FACTOR;
+  card.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${rotation}deg)`;
+
+  const overlayApprove = card.querySelector('.card-overlay.approve');
+  const overlayReject = card.querySelector('.card-overlay.reject');
+  const overlayEscalate = card.querySelector('.card-overlay.escalate');
+  const badgeApprove = card.querySelector('.card-badge.approve');
+  const badgeReject = card.querySelector('.card-badge.reject');
+  const badgeEscalate = card.querySelector('.card-badge.escalate');
+
+  const progressX = Math.min(Math.abs(dx) / SWIPE_THRESHOLD_X, 1);
+  const progressY = Math.min(Math.abs(dy) / SWIPE_THRESHOLD_Y_UP, 1);
+
+  if (dy < -Math.abs(dx) && dy < -SWIPE_THRESHOLD_Y_UP * 0.3) {
+    overlayEscalate.style.opacity = progressY;
+    badgeEscalate.style.opacity = progressY;
+    overlayApprove.style.opacity = '0';
+    overlayReject.style.opacity = '0';
+    badgeApprove.style.opacity = '0';
+    badgeReject.style.opacity = '0';
+  } else if (dx > 0) {
+    overlayApprove.style.opacity = progressX;
+    badgeApprove.style.opacity = progressX;
+    overlayReject.style.opacity = '0';
+    overlayEscalate.style.opacity = '0';
+    badgeReject.style.opacity = '0';
+    badgeEscalate.style.opacity = '0';
+  } else if (dx < 0) {
+    overlayReject.style.opacity = progressX;
+    badgeReject.style.opacity = progressX;
+    overlayApprove.style.opacity = '0';
+    overlayEscalate.style.opacity = '0';
+    badgeApprove.style.opacity = '0';
+    badgeEscalate.style.opacity = '0';
+  }
+}
+
+function swipeCard(card, direction) {
+  const ticket = tickets[parseInt(card.dataset.index)];
+  let targetX = 0, targetY = 0;
+
+  if (direction === 'right') { targetX = 600; rightCount++; }
+  else if (direction === 'left') { targetX = -600; leftCount++; }
+  else if (direction === 'up') { targetY = -600; upCount++; }
+
+  safeExecuteTool(ticket, direction);
+  animateAndAdvance(card, targetX, targetY, direction);
+}
+
+function animateAndAdvance(card, targetX, targetY, direction) {
+  const rotation = direction === 'right' ? 15 : direction === 'left' ? -15 : 0;
+  card.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease';
+  card.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) rotate(${rotation}deg)`;
+  card.style.opacity = '0';
+
+  setTimeout(() => {
+    currentIndex++;
+    if (currentIndex >= tickets.length) {
+      showEmptyState();
+      endSession();
+    } else {
+      renderCards();
+    }
+  }, 350);
+}
+
+function resetCardPosition(card) {
+  card.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1)';
+  card.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+  const overlays = card.querySelectorAll('.card-overlay');
+  overlays.forEach(o => o.style.opacity = '0');
+  const badges = card.querySelectorAll('.card-badge');
+  badges.forEach(b => b.style.opacity = '0');
+}
+
+async function safeExecuteTool(ticket, direction) {
+  if (!appInstance || typeof appInstance.callServerTool !== 'function') {
+    console.log(`[MOCK] ${direction.toUpperCase()} ${ticket.id}: ${ticket.title}`);
+    return;
+  }
+
+  const isJira = direction === 'right' || direction === 'up';
+  const toolName = isJira ? 'update_issue' : 'close_issue';
+  const args = direction === 'right'
+    ? { issueId: ticket.id, fields: { status: 'Selected for Development', assignee: 'current_user' } }
+    : direction === 'left'
+      ? { issueNumber: ticket.id.split('-').pop(), comment: 'Closed via SwipeOps due to inactivity of 30+ days.' }
+      : { channel: '#engineering-triage', text: `Incident Escalation via SwipeOps:\n${ticket.title}\nURL: ${ticket.url}\nSummary: ${ticket.summary.join('\n')}` };
+
+  try {
+    await appInstance.callServerTool(
+      isJira ? 'atlassian_rovo_mcp' : 'github_mcp',
+      toolName,
+      args
+    );
+  } catch (error) {
+    if (error.code === 429 || (error.message && error.message.includes('Rate Limit'))) {
+      showCooldown();
+    }
+    console.error(`Tool Execution Failed: ${error.message}`);
+  }
+}
+
+function showCooldown() {
+  isCooldown = true;
+  cooldownOverlay.classList.add('visible');
+  setTimeout(() => {
+    isCooldown = false;
+    cooldownOverlay.classList.remove('visible');
+  }, COOLDOWN_MS);
+}
+
+function showEmptyState() {
+  cardStackEl.style.display = 'none';
+  emptyStateEl.classList.add('visible');
+  document.getElementById('statApproved').textContent = rightCount;
+  document.getElementById('statRejected').textContent = leftCount;
+  document.getElementById('statEscalated').textContent = upCount;
+}
+
+function updateScore() {
+  const remaining = Math.max(0, tickets.length - currentIndex);
+  const progress = tickets.length > 0 ? ((currentIndex / tickets.length) * 100) : 0;
+  scoreDisplay.textContent = `${remaining} remaining`;
+  document.getElementById('progressFill').style.width = `${progress}%`;
+}
+
+async function endSession() {
+  const summary = `SwipeOps session complete: approved ${rightCount}, closed ${leftCount}, escalated ${upCount}. Total ${tickets.length} items processed.`;
+  if (appInstance && typeof appInstance.sendMessage === 'function') {
+    try {
+      await appInstance.sendMessage(summary);
+    } catch (e) {
+      console.log('sendMessage failed:', e);
+    }
+  }
+  console.log(summary);
+}
+
+async function initMCP() {
+  try {
+    const { App } = await import('@modelcontextprotocol/ext-apps');
+    appInstance = new App();
+    await appInstance.connect();
+    console.log('SwipeOps MCP Handshake Complete');
+
+    const result = await appInstance.callServerTool('atlassian_rovo_mcp', 'get_prioritized_tickets', {});
+    if (result && result.tickets && result.tickets.length > 0) {
+      tickets = result.tickets;
+    }
+  } catch (e) {
+    console.log('MCP init failed, using mock data:', e.message);
+    tickets = [...MOCK_TICKETS];
+  }
+  renderCards();
+}
+
+initMCP();
+</script>
+</body>
+</html>
