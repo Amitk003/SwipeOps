@@ -703,27 +703,27 @@ function animateAndAdvance(card, direction) {
 function resetCardPosition(card) {
   card.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1)';
   card.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
-  var overlays = card.querySelectorAll('.card-overlay');
-  for (var i = 0; i < overlays.length; i++) overlays[i].style.opacity = '0';
-  var badges = card.querySelectorAll('.card-badge');
-  for (var i = 0; i < badges.length; i++) badges[i].style.opacity = '0';
+  let overlays = card.querySelectorAll('.card-overlay');
+  for (let oi = 0; oi < overlays.length; oi++) overlays[oi].style.opacity = '0';
+  let badges = card.querySelectorAll('.card-badge');
+  for (let bi = 0; bi < badges.length; bi++) badges[bi].style.opacity = '0';
 }
 
 function updateLiveStats() {
-  var total = rightCount + leftCount + upCount;
+  let total = rightCount + leftCount + upCount;
   if (total === 0) return;
 
-  var approveEl = document.getElementById('liveApproved');
-  var rejectEl = document.getElementById('liveRejected');
-  var escalateEl = document.getElementById('liveEscalated');
+  let approveEl = document.getElementById('liveApproved');
+  let rejectEl = document.getElementById('liveRejected');
+  let escalateEl = document.getElementById('liveEscalated');
 
   if (approveEl) approveEl.textContent = rightCount;
   if (rejectEl) rejectEl.textContent = leftCount;
   if (escalateEl) escalateEl.textContent = upCount;
 
-  var badgeApprove = document.getElementById('statBadgeApprove');
-  var badgeReject = document.getElementById('statBadgeReject');
-  var badgeEscalate = document.getElementById('statBadgeEscalate');
+  let badgeApprove = document.getElementById('statBadgeApprove');
+  let badgeReject = document.getElementById('statBadgeReject');
+  let badgeEscalate = document.getElementById('statBadgeEscalate');
 
   if (rightCount > 0 && badgeApprove) badgeApprove.classList.add('visible');
   if (leftCount > 0 && badgeReject) badgeReject.classList.add('visible');
