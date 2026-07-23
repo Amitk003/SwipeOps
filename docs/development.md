@@ -2,55 +2,123 @@
 
 ## Project Structure
 
-The app is a single HTML file at `app/index.html`. This file contains all the HTML, CSS, and JavaScript needed to run. There is no build step, no package manager, and no dependencies to install.
-
-## Making Changes
-
-### Editing the Card Design
-
-Card styling is in the `<style>` section at the top of the HTML file. Look for classes starting with `.card-`:
-
-- `.card` - the main card container
-- `.card-title` - the ticket title
-- `.card-summary` - the three bullet points
-- `.card-footer` - priority and assignee at the bottom
-- `.card-overlay.*` - the colored overlay that appears during drag
-- `.card-badge.*` - the APPROVE/REJECT/ESCALATE badges
-
-### Changing Drag Behavior
-
-The drag logic is in the JavaScript section. Key functions:
-
-- `startDrag` - records the starting mouse/touch position
-- `moveDrag` - calculates offset and updates card visuals
-- `endDrag` - decides whether to swipe or snap back
-- `swipeCard` - animates the card off screen and triggers the action
-
-The thresholds are at the top of the script:
-
 ```
-SWIPE_THRESHOLD_X = 120   - horizontal swipe distance in pixels
-SWIPE_THRESHOLD_Y_UP = 150 - vertical swipe distance in pixels
-ROTATION_FACTOR = 0.05     - how much the card tilts per pixel
-COOLDOWN_MS = 5000         - cooldown duration in milliseconds
+app/
+  index.html         - The main application. One file with all HTML, CSS, and JS.
+lib/
+  mcpBridge.js       - MCP connection, tool routing, retry logic
+  priorityEngine.js  - Priority scoring and ranking formula
+prompt/
+  meta-prompt.md     - The prompt for generating the app in the chat
+test/
+  mcpBridge.test.js  - Tests for the MCP bridge module
+  priorityEngine.test.js - Tests for the priority engine module
 ```
 
-### Adding a New Gesture
+## The App File (app/index.html)
 
-1. Add a new condition in `endDrag` for the new direction.
-2. Create a new `card-overlay` and `card-badge` CSS class with the right color.
-3. Wire up the action in `safeExecuteTool`.
+index.html is the entire application. It contains:
 
-### Changing Data Source
+- All HTML structure in the body
+- All CSS styles in a single style tag in the head
+- All JavaScript in a single module script tag at the bottom
 
-The app uses mock data by default for development. To connect to a real data source, update the `initMCP` function. It tries to connect to the MCP platform and fetch tickets from there. If that fails, it falls back to the hardcoded mock data array.
+There are no external dependencies, no build step, and no package manager needed to run it.
+
+### Card Styling
+
+Look for CSS classes starting with .card-:
+
+- .card - the card container (size, background, shadow, border-radius)
+- .card-title - the ticket headline text
+- .card-summary .point - the three bullet points on each card
+- .card-footer - the bottom section with priority and assignee
+- .card-overlay.approve / .reject / .escalate - colored overlays during drag
+- .card-badge.approve / .reject / .escalate - the big action labels during drag
+- .card:nth-child(2) and .card:nth-child(3) - the stacked cards underneath
+
+### JavaScript Functions
+
+| Function | What It Does |
+|----------|-------------|
+| startDrag | Records the starting mouse or touch position on the active card |
+| moveDrag | Calculates distance moved and updates card position, rotation, and overlays |
+| endDrag | Checks if the drag crossed a threshold and triggers the action or snaps back |
+| updateCardVisuals | Applies CSS transforms and overlay opacity based on drag distance |
+| swipeCard | Decides which direction and triggers the animation + tool call |
+| animateAndAdvance | Plays the fly-off animation and moves to the next card |
+| safeExecuteTool | Calls the right MCP tool with retry logic |
+| showCooldown | Shows the cooldown overlay for 5 seconds |
+| endSession | Sends a summary message back to the chat |
+| initMCP | Connects to the platform, fetches tickets, or falls back to mock data |
+
+### Configuration Constants
+
+At the top of the script section:
+
+```javascript
+SWIPE_THRESHOLD_X = 120      // horizontal swipe distance in pixels
+SWIPE_THRESHOLD_Y_UP = 150   // upward swipe distance in pixels
+ROTATION_FACTOR = 0.05       // degrees of tilt per pixel
+COOLDOWN_MS = 5000           // cooldown duration in milliseconds
+RETRY_BASE_DELAY = 1000      // starting delay for retry backoff
+RETRY_MAX_DELAY = 8000       // max delay for retry backoff
+MAX_RETRIES = 3              // number of retry attempts
+```
+
+## Understanding the Library Modules
+
+### lib/priorityEngine.js
+
+This module calculates priority scores for tickets. Key functions:
+
+- calculatePriority(ticket, weights) - Returns a score from 0.0 to 1.0
+- calculateBatch(tickets, weights) - Scores multiple tickets at once
+- getPriorityLabel(score) - Returns "critical", "high", "medium", or "low"
+- rankTickets(tickets, weights) - Sorts tickets by score from highest to lowest
+- normalizeTicket(ticket) - Fills in missing fields with safe defaults
+
+### lib/mcpBridge.js
+
+This module handles communication with the platform. Key functions:
+
+- createApp(onStateChange) - Connects to the platform with retry, returns an App instance
+- executeGestureTool(app, ticket, direction, options) - Calls the right MCP tool with retry
+- sendSessionSummary(app, message) - Sends a message back to the chat
+- GESTURE_ROUTES - The mapping of swipe directions to server/tool/args
+
+The ConnectionState object tracks connection status:
+- DISCONNECTED - Not connected yet
+- CONNECTING - Attempting to connect
+- CONNECTED - Connected and ready
+- FAILED - Could not connect after retries
+
+## Modifying Gesture Routes
+
+To change what happens when you swipe in a certain direction:
+
+1. Open `lib/mcpBridge.js` and find the GESTURE_ROUTES object.
+2. Add, remove, or change entries. Each entry needs: server, tool, actionLabel, and formatArgs.
+3. Update the same mapping in `app/index.html` (the inline GESTURE_ROUTES object).
+4. Update the meta-prompt in `prompt/meta-prompt.md` to match.
+
+## Adding a New Gesture
+
+1. Add a new direction check in `endDrag` for the new gesture.
+2. Create the CSS classes for the overlay and badge colors.
+3. Add the route in the GESTURE_ROUTES objects (both in index.html and mcpBridge.js).
+4. Add the instruction hint in the HTML footer.
+5. Update the meta-prompt.
 
 ## Testing
 
-Open `app/index.html` directly in a browser to test the UI. The mock data loads automatically. Drag cards to see the animations and console logs for the actions.
+The project has two test files that run with Node.js:
 
-For testing with real data, deploy the platform and use the meta-prompt to generate the app.
+```bash
+node test/priorityEngine.test.js
+node test/mcpBridge.test.js
+```
 
-## Meta-Prompt
+Both output pass/fail results for each test case. The priority engine tests cover scoring math, edge cases, and ranking. The MCP bridge tests cover route definitions, mock mode, real calls, rate limits, and retry behavior.
 
-The meta-prompt in `prompt/meta-prompt.md` is used to generate the app inside the chat interface. If you make changes to the HTML, update the meta-prompt to match. The prompt should describe exactly what the generated app should do.
+To test the UI, open app/index.html in a browser. It loads with mock data so you can check the card layout, drag physics, animations, and empty state without needing the platform.

@@ -2,57 +2,95 @@
 
 ## Overview
 
-SwipeOps is a single-page application that runs inside a sandboxed iframe. It communicates with external services through a JSON-RPC bridge. The whole app is one HTML file with all CSS and JavaScript inlined.
+SwipeOps is a single-page application that runs inside a sandboxed iframe. It talks to external services through a JSON-RPC bridge. The whole app is one HTML file with all CSS and JavaScript inlined. There is no build step, no server, and no database.
+
+## How Data Flows
+
+1. The app connects to the platform using JSON-RPC handshake.
+2. It asks for a list of tickets from the connected services.
+3. Tickets are displayed as a stack of cards.
+4. You swipe a card to make a decision.
+5. The app sends the decision to the right service through the bridge.
+6. If the service is busy, the app waits and retries.
+7. When all cards are done, a summary goes back to the chat.
+
+```
+you swipe -> card animation -> JSON-RPC call -> service API -> state change
+```
 
 ## Components
 
 ### Card Stack
 
-The main UI is a vertical stack of cards. Each card shows one work item (ticket, pull request, alert). Only the top card is interactive. The cards behind it are stacked with a slight offset and dimmed.
+Cards stack on top of each other. The top card is the active one. The next two cards sit underneath with a slight offset and darker look. When you swipe the top card off, the next one slides up.
 
 ### Drag System
 
-The app tracks mouse and touch events. When you drag a card, the app calculates the x and y distance from the starting point. It uses these values to:
+The app tracks mouse and touch events. When you drag a card, it calculates how far you moved on the screen. It uses that to:
 
-- Move the card on screen (translate)
-- Rotate the card slightly (rotate)
-- Change the overlay color (green for approve, red for reject, blue for escalate)
+- Move the card with your finger or mouse (translate)
+- Tilt the card slightly (rotate)
+- Show colored overlays (green for approval, red for rejection, blue for escalation)
 
-When the drag goes past a set threshold, the card flies off screen in that direction and the action is triggered.
+If you drag past a set limit (120 pixels sideways, 150 pixels upward), the card flies off and the action happens. If you let go before the limit, the card snaps back.
 
-### Action Mappings
+### Keyboard Support
 
-| Gesture | Action | Target |
-|---------|--------|--------|
-| Swipe right | Approve / assign to sprint | Jira or similar service |
-| Swipe left | Close / reject | GitHub or similar service |
-| Swipe up | Escalate to team channel | Slack or similar service |
+On desktop, you can also use arrow keys:
+- Right arrow to approve
+- Left arrow to reject
+- Up arrow to escalate
+
+The keyboard gives a quick visual preview before the card flies off.
 
 ### Prioritization Engine
 
-Before cards are shown, each item gets a priority score. The score goes up for:
+Before cards are shown, each ticket gets a priority score between 0.0 and 1.0. The score is based on three things:
 
-- Items with high business impact
-- Items that have been sitting unchanged for a long time
+- Business impact (how serious is this)
+- Complexity (how much work is needed)
+- Recency (how long since it was last touched)
 
-This means old stale tickets rise to the top instead of being lost at the bottom of a list.
+The formula is: score = (impact weight * impact) + (complexity weight * complexity) + (recency weight * e^(-decay * days inactive))
 
-### Data Flow
+Newer tickets score higher because the recency term is bigger. Among tickets with the same impact and complexity, the one that hasnt been touched in a while loses its recency boost first.
 
-1. The app connects to the host platform via JSON-RPC handshake.
-2. It requests a list of prioritized tickets from the service.
-3. Tickets are rendered as a card stack.
-4. User swipes a card.
-5. The app sends a JSON-RPC call to the target service to execute the action.
-6. If the action fails with a rate limit, the app enters cooldown mode and retries later.
-7. When all cards are processed, a summary is sent back to the conversation.
+### MCP Bridge
+
+The bridge maps each swipe direction to a specific service and tool:
+
+| Gesture | Server | Tool | What It Does |
+|---------|--------|------|-------------|
+| Swipe right | Issue tracker | update_issue | Changes status to "Selected for Development" and assigns to you |
+| Swipe left | Code repository | close_issue | Closes the issue or PR with a note about inactivity |
+| Swipe up | Team messaging | send_message | Posts ticket details to the triage channel |
+
+If a tool call fails because of a network issue or timeout, the bridge retries up to 3 times with increasing delays (1 second, 2 seconds, 4 seconds). If the error is a rate limit (HTTP 429), it shows a cooldown screen instead.
+
+## Project Structure
+
+```
+SwipeOps/
+  app/
+    index.html          - The swipe application (self-contained)
+  lib/
+    mcpBridge.js        - MCP connection and tool routing
+    priorityEngine.js   - Priority scoring and ranking
+  docs/                 - Documentation
+  prompt/
+    meta-prompt.md      - The prompt used to generate the app
+  test/
+    mcpBridge.test.js   - Tests for the MCP bridge
+    priorityEngine.test.js - Tests for the priority engine
+  README.md             - Project overview
+```
 
 ## Security
 
-The app runs in a sandboxed iframe with strict content security policy. It cannot:
+The app runs in a sandboxed iframe with a strict security policy. It cannot:
 
-- Make direct HTTP requests to external servers
-- Load scripts from CDNs
-- Access the parent page's DOM
+- Make direct network requests to outside servers
+- Load scripts from CDNs or external sources
+- Access the parent page
 
-All data flows through the JSON-RPC bridge. The host platform handles authentication and authorization using OAuth and role-based access controls.
+All data flows through the JSON-RPC bridge. The platform handles authentication using OAuth and enforces role-based access controls on every action.
