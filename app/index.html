@@ -4,13 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>SwipeOps</title>
-<script type="importmap">
-{
-  "imports": {
-    "@modelcontextprotocol/ext-apps": "https://unpkg.com/@modelcontextprotocol/ext-apps@latest/dist/index.js"
-  }
-}
-</script>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -554,7 +547,7 @@ document.addEventListener('keydown', function(e) {
 
   if (dir) {
     updateCardVisuals(card, dir === 'right' ? 150 : dir === 'left' ? -150 : 0, dir === 'up' ? -180 : 0);
-    swipeCard(card, dir);
+    setTimeout(() => swipeCard(card, dir), 80);
   }
 });
 
@@ -571,7 +564,7 @@ const GESTURE_ROUTES = {
     server: 'github_mcp',
     tool: 'close_issue',
     getArgs: (ticket) => ({
-      issueNumber: parseInt(ticket.id.split('-').pop(), 10),
+      issueNumber: ticket.id.split('-').pop(),
       comment: 'Closed via SwipeOps due to inactivity of 30+ days.'
     })
   },
@@ -580,7 +573,7 @@ const GESTURE_ROUTES = {
     tool: 'send_message',
     getArgs: (ticket) => ({
       channel: '#engineering-triage',
-      text: `🚨 *Incident Escalation* via SwipeOps:\n*${ticket.title}*\nURL: ${ticket.url}\nSummary:\n• ${ticket.summary.join('\n• ')}`
+      text: `*Incident Escalation* via SwipeOps:\n*${ticket.title}*\nURL: ${ticket.url}\nSummary:\n- ${ticket.summary.join('\n- ')}`
     })
   }
 };
