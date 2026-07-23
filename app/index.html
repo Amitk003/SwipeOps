@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>SwipeOps</title>
+<script type="importmap">
+{
+  "imports": {
+    "@modelcontextprotocol/ext-apps": "https://unpkg.com/@modelcontextprotocol/ext-apps@latest/dist/index.js"
+  }
+}
+</script>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -539,124 +546,61 @@ document.addEventListener('keydown', function(e) {
   if (isCooldown || isDragging) return;
   const card = getActiveCard();
   if (!card) return;
-  const ticket = tickets[parseInt(card.dataset.index)];
-  if (!ticket) return;
-  if (e.key === 'ArrowLeft') {
-    leftCount++;
-    safeExecuteTool(ticket, 'left');
-    animateAndAdvance(card, -600, 0);
-  } else if (e.key === 'ArrowRight') {
-    rightCount++;
-    safeExecuteTool(ticket, 'right');
-    animateAndAdvance(card, 600, 0);
-  } else if (e.key === 'ArrowUp') {
-    upCount++;
-    safeExecuteTool(ticket, 'up');
-    animateAndAdvance(card, 0, -600);
+
+  let dir = null;
+  if (e.key === 'ArrowLeft') dir = 'left';
+  else if (e.key === 'ArrowRight') dir = 'right';
+  else if (e.key === 'ArrowUp') dir = 'up';
+
+  if (dir) {
+    updateCardVisuals(card, dir === 'right' ? 150 : dir === 'left' ? -150 : 0, dir === 'up' ? -180 : 0);
+    swipeCard(card, dir);
   }
 });
 
-function updateCardVisuals(card, dx, dy) {
-  const rotation = dx * ROTATION_FACTOR;
-  card.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${rotation}deg)`;
-
-  const overlayApprove = card.querySelector('.card-overlay.approve');
-  const overlayReject = card.querySelector('.card-overlay.reject');
-  const overlayEscalate = card.querySelector('.card-overlay.escalate');
-  const badgeApprove = card.querySelector('.card-badge.approve');
-  const badgeReject = card.querySelector('.card-badge.reject');
-  const badgeEscalate = card.querySelector('.card-badge.escalate');
-
-  const progressX = Math.min(Math.abs(dx) / SWIPE_THRESHOLD_X, 1);
-  const progressY = Math.min(Math.abs(dy) / SWIPE_THRESHOLD_Y_UP, 1);
-
-  if (dy < -Math.abs(dx) && dy < -SWIPE_THRESHOLD_Y_UP * 0.3) {
-    overlayEscalate.style.opacity = progressY;
-    badgeEscalate.style.opacity = progressY;
-    overlayApprove.style.opacity = '0';
-    overlayReject.style.opacity = '0';
-    badgeApprove.style.opacity = '0';
-    badgeReject.style.opacity = '0';
-  } else if (dx > 0) {
-    overlayApprove.style.opacity = progressX;
-    badgeApprove.style.opacity = progressX;
-    overlayReject.style.opacity = '0';
-    overlayEscalate.style.opacity = '0';
-    badgeReject.style.opacity = '0';
-    badgeEscalate.style.opacity = '0';
-  } else if (dx < 0) {
-    overlayReject.style.opacity = progressX;
-    badgeReject.style.opacity = progressX;
-    overlayApprove.style.opacity = '0';
-    overlayEscalate.style.opacity = '0';
-    badgeApprove.style.opacity = '0';
-    badgeEscalate.style.opacity = '0';
+const GESTURE_ROUTES = {
+  right: {
+    server: 'atlassian_rovo_mcp',
+    tool: 'update_issue',
+    getArgs: (ticket) => ({
+      issueId: ticket.id,
+      fields: { status: 'Selected for Development', assignee: 'current_user' }
+    })
+  },
+  left: {
+    server: 'github_mcp',
+    tool: 'close_issue',
+    getArgs: (ticket) => ({
+      issueNumber: parseInt(ticket.id.split('-').pop(), 10),
+      comment: 'Closed via SwipeOps due to inactivity of 30+ days.'
+    })
+  },
+  up: {
+    server: 'slack_mcp',
+    tool: 'send_message',
+    getArgs: (ticket) => ({
+      channel: '#engineering-triage',
+      text: `🚨 *Incident Escalation* via SwipeOps:\n*${ticket.title}*\nURL: ${ticket.url}\nSummary:\n• ${ticket.summary.join('\n• ')}`
+    })
   }
-}
-
-function swipeCard(card, direction) {
-  const ticket = tickets[parseInt(card.dataset.index)];
-  let targetX = 0, targetY = 0;
-
-  if (direction === 'right') { targetX = 600; rightCount++; }
-  else if (direction === 'left') { targetX = -600; leftCount++; }
-  else if (direction === 'up') { targetY = -600; upCount++; }
-
-  safeExecuteTool(ticket, direction);
-  animateAndAdvance(card, targetX, targetY, direction);
-}
-
-function animateAndAdvance(card, targetX, targetY, direction) {
-  const rotation = direction === 'right' ? 15 : direction === 'left' ? -15 : 0;
-  card.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease';
-  card.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) rotate(${rotation}deg)`;
-  card.style.opacity = '0';
-
-  setTimeout(() => {
-    currentIndex++;
-    if (currentIndex >= tickets.length) {
-      showEmptyState();
-      endSession();
-    } else {
-      renderCards();
-    }
-  }, 350);
-}
-
-function resetCardPosition(card) {
-  card.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1)';
-  card.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
-  const overlays = card.querySelectorAll('.card-overlay');
-  overlays.forEach(o => o.style.opacity = '0');
-  const badges = card.querySelectorAll('.card-badge');
-  badges.forEach(b => b.style.opacity = '0');
-}
+};
 
 async function safeExecuteTool(ticket, direction) {
+  const route = GESTURE_ROUTES[direction];
+  if (!route) return;
+
   if (!appInstance || typeof appInstance.callServerTool !== 'function') {
-    console.log(`[MOCK] ${direction.toUpperCase()} ${ticket.id}: ${ticket.title}`);
+    console.log(`[MOCK MCP CALL] ${direction.toUpperCase()} (${route.server}/${route.tool}) -> ${ticket.id}`);
     return;
   }
 
-  const isJira = direction === 'right' || direction === 'up';
-  const toolName = isJira ? 'update_issue' : 'close_issue';
-  const args = direction === 'right'
-    ? { issueId: ticket.id, fields: { status: 'Selected for Development', assignee: 'current_user' } }
-    : direction === 'left'
-      ? { issueNumber: ticket.id.split('-').pop(), comment: 'Closed via SwipeOps due to inactivity of 30+ days.' }
-      : { channel: '#engineering-triage', text: `Incident Escalation via SwipeOps:\n${ticket.title}\nURL: ${ticket.url}\nSummary: ${ticket.summary.join('\n')}` };
-
   try {
-    await appInstance.callServerTool(
-      isJira ? 'atlassian_rovo_mcp' : 'github_mcp',
-      toolName,
-      args
-    );
+    await appInstance.callServerTool(route.server, route.tool, route.getArgs(ticket));
   } catch (error) {
     if (error.code === 429 || (error.message && error.message.includes('Rate Limit'))) {
       showCooldown();
     }
-    console.error(`Tool Execution Failed: ${error.message}`);
+    console.error(`Tool Execution Failed (${route.server}/${route.tool}):`, error.message || error);
   }
 }
 
